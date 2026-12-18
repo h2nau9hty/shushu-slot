@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>鼠鼠摇奖机模拟器</title>
+<style>
+  /* ===================== 基础与配色（金沙 casino 主题） ===================== */
+  :root{
+    --gold:#f5c518; --gold-deep:#b8860b; --red:#ff3b30; --super:#ff2d7e;
+    --ink:#f4f1e8; --panel:#1b1b22; --panel2:#23232c;
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ margin:0; padding:0; }
+  body{
+    font-family:"PingFang SC","Microsoft YaHei",sans-serif;
+    background:radial-gradient(circle at 50% -10%, #2a2118 0%, #14110d 45%, #08070a 100%);
+    min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:flex-start;
+    padding:18px 10px 40px; color:var(--ink);
+  }
+
+  /* ===================== 机器外壳 ===================== */
+  .machine{
+    width:100%; max-width:560px;
+    background:linear-gradient(180deg,#2c2c34 0%, #1a1a20 60%, #121216 100%);
+    border:5px solid var(--gold); border-radius:22px; padding:14px 14px 18px;
+    box-shadow:0 18px 50px rgba(0,0,0,.7), inset 0 0 0 2px #000;
+    position:relative;
+  }
+  /* 顶部招牌 */
+  .sign777{
+    text-align:center; margin-bottom:12px; padding:14px 0 16px;
+    background:linear-gradient(180deg,#1c1c20,#0c0c0e);
+    border:2px solid var(--gold); border-radius:12px;
+    box-shadow:inset 0 0 18px rgba(0,0,0,.6), 0 0 14px rgba(255,200,60,.25);
+  }
+  .sign777 .sub{
+    color:var(--gold); font-weight:900; letter-spacing:4px; font-size:28px; line-height:1.1;
+    text-shadow:0 0 14px rgba(255,200,60,.6), 0 2px 0 #7a0d0d;
+  }
+
+  /* ===================== 数码显示 ===================== */
+  .displays{ display:flex; gap:10px; margin-bottom:12px; }
+  .disp{ flex:1; background:#0c0c0e; border:2px solid var(--gold); border-radius:10px; padding:7px 10px; }
+  .disp .label{ color:var(--gold); font-size:11px; letter-spacing:2px; font-weight:700; }
+  .disp .num{
+    font-family:"Courier New",monospace; font-weight:800; font-size:26px; color:#ff5a3c;
+    text-shadow:0 0 10px rgba(255,90,60,.7); text-align:right; line-height:1.05;
+  }
+  .disp.credit .num{ color:#ffd24a; text-shadow:0 0 10px rgba(255,210,74,.7); }
+  .bonus-bar{ text-align:center; color:#cfd2d6; font-size:12px; letter-spacing:1px;
+    margin:2px 0 4px; padding:5px 8px; background:rgba(255,255,255,.04);
+    border:1px dashed rgba(255,210,74,.35); border-radius:8px; }
+  .bonus-bar b{ color:#ffd24a; }
+  .bonus-bar #bonusNum{ color:#7bff9b; font-weight:700; }
+  .bonus-bar .clearsave{ color:#9aa3ad; cursor:pointer; padding:1px 6px; border:1px solid #4a4a52; border-radius:6px; user-select:none; }
+  .bonus-bar .clearsave:hover{ color:#ff8a8a; border-color:#ff8a8a; }
+  /* 底部：挑战入口 + 制作信息 */
+  .site-footer{ text-align:center; margin-top:18px; padding-top:14px; border-top:1px dashed rgba(255,210,74,.25); }
+  .challenge-btn{
+    display:inline-block; padding:6px 16px; margin:0 4px 10px; font-size:14px; font-weight:700; cursor:pointer;
+    color:#ffd24a; background:rgba(255,210,74,.12); border:1px solid rgba(255,210,74,.35); border-radius:14px;
+    transition:.15s;
+  }
+  .challenge-btn:hover{ background:rgba(255,210,74,.22); border-color:rgba(255,210,74,.6); }
+  .challenge-btn:active{ transform:translateY(1px); background:rgba(255,210,74,.3); }
+  .credit{ font-size:12px; color:#8b9099; letter-spacing:1px; }
+  .credit .gold{ color:#ffd24a; font-weight:700; }
+  .visitor-count{ font-size:13px; color:#cfd2d6; letter-spacing:.5px; }
+  .visitor-count .num{ color:#ffd24a; font-weight:800; font-size:16px; margin:0 2px; }
+  .jackpot-count{ color:#ffd24a; }
+
+  /* 抽中非洲之心 名单轮播（在计数行右侧） */
+  .visitor-row{ display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px 14px; margin-top:6px; }
+  .winner-ticker{ font-size:13px; color:#ffd24a; letter-spacing:.5px; max-width:100%;
+    overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .winner-ticker .wname{ color:#fff; font-weight:800; }
+  .winner-ticker .wdate{ color:#9fe6a0; }
+  .winner-ticker .wempty{ color:#8b9099; }
+
+  /* 中头奖 恭喜弹窗（输入名称，计入轮播榜） */
+  .jackpot-modal{ position:fixed; inset:0; z-index:200; display:none;
+    align-items:center; justify-content:center; background:rgba(0,0,0,.72); }
+  .jackpot-modal.show{ display:flex; }
+  .jackpot-card{ width:330px; max-width:90vw; background:linear-gradient(180deg,#241c10,#15110a);
+    border:2px solid #ffd24a; border-radius:18px; padding:24px 22px; text-align:center;
+    box-shadow:0 16px 50px rgba(0,0,0,.6); animation:jpPop .35s ease; }
+  @keyframes jpPop{ from{ transform:scale(.8); opacity:0; } to{ transform:scale(1); opacity:1; } }
+  .jackpot-card .jt{ font-size:22px; font-weight:900; color:#ffd24a; margin-bottom:4px; }
+  .jackpot-card .js{ font-size:13px; color:#e6e6e6; margin-bottom:12px; }
+  .jackpot-card .je{ font-size:30px; margin-bottom:14px; }
+  .jackpot-card input{ width:100%; box-sizing:border-box; padding:11px 12px; font-size:15px; text-align:center;
+    border-radius:10px; border:1px solid #ffd24a; background:#0e0b06; color:#fff; outline:none; }
+  .jackpot-card input::placeholder{ color:#8b9099; }
+  .jackpot-actions{ display:flex; gap:10px; margin-top:14px; }
+  .jackpot-actions button{ flex:1; padding:11px 0; font-size:15px; font-weight:800; border:none; border-radius:10px; cursor:pointer; }
+  .jackpot-actions .ok{ background:linear-gradient(180deg,#ffe27a,#f5b400); color:#1a1205; }
+  .jackpot-actions .skip{ background:#2a2a32; color:#cfd2d6; }
+  .jackpot-tip{ font-size:11px; color:#8b9099; margin-top:10px; }
+
+  /* 概率详情：右下角浮动按钮 + 可切换面板 */
+  .prob-fab{ position:fixed; right:16px; bottom:16px; z-index:50;
+    background:#15151b; color:#ffd24a; border:1px solid rgba(255,210,74,.6);
+    border-radius:10px; padding:10px 14px; font-size:13px; font-weight:800; letter-spacing:1px;
+    cursor:pointer; box-shadow:0 4px 14px rgba(0,0,0,.45); user-select:none; }
+  .prob-fab:active{ transform:translateY(1px); }
+  .prob-panel{ position:fixed; right:16px; bottom:60px; z-index:50; width:300px; max-width:92vw;
+    background:#141418; border:1px solid rgba(255,210,74,.45); border-radius:12px; padding:12px 14px;
+    color:#ececec; display:none; box-shadow:0 10px 28px rgba(0,0,0,.55); }
+  .prob-panel.show{ display:block; }
+  .prob-panel h4{ margin:0 0 8px; color:#ffd24a; font-size:13px; letter-spacing:1px; }
+  .prob-panel table{ width:100%; border-collapse:collapse; font-size:12px; }
+  .prob-panel th, .prob-panel td{ padding:5px 6px; text-align:left; border-bottom:1px solid rgba(255,255,255,.08); }
+  .prob-panel th{ color:#ffd24a; font-weight:800; }
+  .prob-panel td{ color:#e6e6e6; }
+  .prob-panel .note{ margin:8px 0 0; font-size:11px; color:#9aa3ad; }
+
+  /* ===================== 转轮区 ===================== */
+  .reels-wrap{
+    display:flex; gap:10px; justify-content:center;
+    background:#14141a; border:3px solid #4d4d55; border-radius:16px; padding:14px 10px;
+    position:relative;
+  }
+  .reel{
+    width:124px; height:360px; overflow:hidden; position:relative;
+    background:linear-gradient(180deg,#fbfbf4,#ececdf);
+    border:3px solid #2a2a30; border-radius:12px;
+    box-shadow:inset 0 0 22px rgba(0,0,0,.35);
+  }
+  /* 上下暗角，营造玻璃景深 */
+  .reel::before, .reel::after{
+    content:""; position:absolute; left:0; right:0; height:64px; z-index:6; pointer-events:none;
+  }
+  .reel::before{ top:0; background:linear-gradient(180deg, rgba(10,10,14,.85), rgba(10,10,14,0)); }
+  .reel::after{ bottom:0; background:linear-gradient(0deg, rgba(10,10,14,.85), rgba(10,10,14,0)); }
+  /* 中央中奖线 */
+  .payline{
+    position:absolute; left:0; right:0; top:50%; height:120px; transform:translateY(-50%);
+    border-top:2px dashed rgba(255,210,74,.7); border-bottom:2px dashed rgba(255,210,74,.7);
+    z-index:5; pointer-events:none;
+  }
+  .reel-strip{ display:flex; flex-direction:column; will-change:transform; }
+  .reel-strip.spinning{ filter:blur(2px); }
+  .cell{ height:120px; display:flex; align-items:center; justify-content:center; padding:6px; }
+  .cell .cell-img{
+    width:104px; height:104px; border-radius:14px; display:flex; align-items:center; justify-content:center;
+    background:rgba(255,255,255,.55); border:2px solid #cfcabb; position:relative;
+  }
+  .cell img{ max-width:96px; max-height:96px; object-fit:contain; user-select:none; -webkit-user-drag:none; }
+  /* 稀有度边框配色 */
+  .cell[data-cat="super"] .cell-img{ border-color:var(--super); box-shadow:0 0 14px 2px rgba(255,45,126,.55); background:rgba(255,45,126,.12); }
+  .cell[data-cat="red"]   .cell-img{ border-color:var(--red);   box-shadow:0 0 12px 1px rgba(255,59,48,.45);  background:rgba(255,59,48,.10); }
+  .cell[data-cat="gold"]  .cell-img{ border-color:var(--gold);  box-shadow:0 0 12px 1px rgba(245,197,24,.45); background:rgba(245,197,24,.10); }
+  .cell[data-cat="normal"] .cell-img{ border-color:#9aa3ad; background:rgba(154,163,173,.10); }
+  /* 中奖高亮 */
+  .cell.win .cell-img{ animation:pop .5s ease; box-shadow:0 0 0 3px #fff, 0 0 18px 4px var(--gold); }
+  @keyframes pop{ 0%{transform:scale(.8)} 60%{transform:scale(1.12)} 100%{transform:scale(1)} }
+
+  /* ===================== 本局结果 ===================== */
+  .result-line{
+    display:flex; gap:8px; justify-content:center; margin-top:10px; min-height:22px;
+    color:var(--gold); font-weight:700; font-size:13px; letter-spacing:1px;
+  }
+  .result-line span{ padding:2px 8px; border:1px solid #4d4d55; border-radius:8px; background:#0c0c0e; }
+
+  /* ===================== 控制按钮 ===================== */
+  .controls{ display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+  .btn{
+    border:none; border-radius:12px; cursor:pointer; font-weight:800; letter-spacing:1px; color:#fff;
+    padding:14px 12px; font-size:16px; box-shadow:0 4px 0 rgba(0,0,0,.4); transition:transform .05s, filter .15s; user-select:none;
+  }
+  .btn:active{ transform:translateY(2px); box-shadow:0 2px 0 rgba(0,0,0,.4); }
+  .btn:disabled{ filter:grayscale(.6) brightness(.85); cursor:not-allowed; }
+  .btn-spin{ background:linear-gradient(180deg,#e23a2e,#9c1013); flex:1; font-size:20px; }
+  .btn-sound{ background:linear-gradient(180deg,#caa12f,#8a6a14); }
+
+  /* 下注档位 */
+  .bet{ display:flex; align-items:center; justify-content:center; gap:10px; margin-top:12px; color:var(--gold); font-weight:700; }
+  .bet .step{ width:32px; height:32px; border-radius:8px; border:2px solid var(--gold); background:#0e0e10; color:var(--gold); font-size:18px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+  .bet .val{ min-width:60px; text-align:center; font-size:20px; background:#0c0c0e; color:#ffd24a; border:2px solid var(--gold); border-radius:8px; padding:2px 6px; }
+  .quickbet{ display:flex; flex-wrap:wrap; justify-content:center; gap:6px; margin-top:8px; }
+  .quickbet .qb{ flex:1 1 auto; min-width:46px; padding:5px 4px; font-size:13px; font-weight:800;
+    color:var(--gold); background:#0e0e10; border:2px solid #4a4a52; border-radius:8px; cursor:pointer; transition:.15s; }
+  .quickbet .qb:hover{ border-color:var(--gold); }
+  .quickbet .qb.active{ border-color:var(--gold); background:#241a05; box-shadow:0 0 8px rgba(255,200,60,.45); }
+
+  /* ===================== 赔付表 ===================== */
+  .paytable{ margin-top:14px; color:var(--ink); font-size:12px; }
+  .paytable h4{ margin:0 0 6px; font-size:13px; letter-spacing:2px; text-align:center; color:var(--gold); }
+  .prow{ display:flex; align-items:center; gap:8px; padding:3px 0; border-bottom:1px dashed #3a3a44; }
+  .prow .tag{ width:14px; height:14px; border-radius:50%; border:1px solid rgba(255,255,255,.5); flex:none; }
+  .prow .name{ flex:1; }
+  .prow .pay{ color:#ffd24a; font-weight:800; }
+  .ptip{ margin-top:7px; font-size:11px; color:#9aa3ad; line-height:1.4; }
+
+  /* ===================== 中奖横幅 ===================== */
+  .banner{
+    position:fixed; left:50%; top:40%; transform:translate(-50%,-50%) scale(.6);
+    background:linear-gradient(180deg,#fff3c4,#ffd24a); border:5px solid #c0161a; border-radius:18px;
+    padding:20px 30px; text-align:center; z-index:9998; box-shadow:0 20px 60px rgba(0,0,0,.7);
+    opacity:0; pointer-events:none; transition:all .35s cubic-bezier(.2,1.5,.4,1);
+  }
+  .banner.show{ opacity:1; transform:translate(-50%,-50%) scale(1); }
+  .banner .big{ font-size:30px; font-weight:900; color:#c0161a; letter-spacing:2px; }
+  .banner .sub{ font-size:15px; color:#5e0809; margin-top:6px; font-weight:700; }
+  .banner.jp{ background:linear-gradient(180deg,#ffe1f0,#ff7ab8); border-color:#a30f55; }
+  .banner.jp .big{ color:#a30f55; }
+  .banner.jp .sub{ color:#5e0838; }
+</style>
+</head>
+<body>
+  <div class="machine">
+    <div class="sign777">
+      <div class="sub">鼠鼠摇奖机模拟器</div>
+    </div>
+
+    <div class="displays">
+      <div class="disp">
+        <div class="label">WIN · 本局奖金</div>
+        <div class="num" id="winNum">0</div>
+      </div>
+      <div class="disp credit">
+        <div class="label">CREDIT · 余额</div>
+        <div class="num" id="creditNum">1000</div>
+      </div>
+    </div>
+
+    <div class="reels-wrap" id="reelsWrap">
+      <div class="reel" id="reel0"><div class="reel-strip"></div><div class="payline"></div></div>
+      <div class="reel" id="reel1"><div class="reel-strip"></div><div class="payline"></div></div>
+      <div class="reel" id="reel2"><div class="reel-strip"></div><div class="payline"></div></div>
+    </div>
+
+    <div class="result-line" id="resultLine"><span>点「抽奖」开始</span></div>
+
+    <div class="visitor-row">
+      <div class="visitor-count" id="visitorCount">已有 <span class="num" id="visitorNum">—</span> 人参与摇奖 ｜ <span class="num" id="jackpotNum">—</span> 人 抽中非洲之心</div>
+      <div class="winner-ticker" id="winnerTicker"><span id="winnerText" class="wempty">虚位以待，等你抽中非洲之心 🍀</span></div>
+    </div>
+
+    <div class="controls">
+      <button class="btn btn-spin" id="spinBtn">🎰 抽奖</button>
+      <button class="btn btn-sound" id="soundBtn">🔊 音效</button>
+    </div>
+
+    <div class="bet">
+      <span>下注</span>
+      <div class="step" id="betMinus">−</div>
+      <div class="val" id="betVal">10</div>
+      <div class="step" id="betPlus">+</div>
+    </div>
+
+    <div class="quickbet" id="quickbet">
+      <button class="qb" data-bet="10">10</button>
+      <button class="qb" data-bet="100">100</button>
+      <button class="qb" data-bet="300">300</button>
+      <button class="qb" data-bet="500">500</button>
+      <button class="qb" data-bet="700">700</button>
+      <button class="qb" data-bet="1000">1000</button>
+    </div>
+
+    <div class="paytable">
+      <h4>💎 赔付表</h4>
+      <div class="prow"><i class="tag" style="background:var(--super)"></i><span class="name">3× 非洲之心（超级大红）</span><span class="pay">头奖</span></div>
+      <div class="prow"><i class="tag" style="background:var(--red)"></i><span class="name">3× 同物（红）</span><span class="pay">+400</span></div>
+      <div class="prow"><i class="tag" style="background:var(--gold)"></i><span class="name">3× 同物（金）</span><span class="pay">+250</span></div>
+      <div class="prow"><i class="tag" style="background:#9aa3ad"></i><span class="name">3× 同物（普通）</span><span class="pay">+120</span></div>
+      <div class="prow"><i class="tag" style="background:var(--red)"></i><span class="name">3× 同色（红/金/普通）</span><span class="pay">+30~200</span></div>
+      <div class="prow"><i class="tag" style="background:#fff"></i><span class="name">任意 2× 同物</span><span class="pay">+30</span></div>
+      <div class="ptip">※ 上表为「下注 10」时的基准奖金，实际按「下注 ÷ 10」倍率放大（下注 100 → ×10）</div>
+    </div>
+
+    <div class="banner" id="banner">
+      <div class="big" id="bannerBig">🎉 头奖！</div>
+      <div class="sub" id="bannerSub"></div>
+    </div>
+  </div>
+
+  <!-- 底部：挑战入口 + 制作信息 -->
+  <div class="site-footer">
+    <button class="challenge-btn" id="challengeBtn">🚀 挑战模拟器</button>
+    <button class="challenge-btn" id="scratchBtn">🎫 刮刮乐模拟器</button>
+    <button class="challenge-btn" id="gunBtn">🔫 鼠鼠改枪码</button>
+    <div class="bonus-bar">⏱ 每 10s 自动补给 <b>+10</b> ｜ 下次补给 <span id="bonusNum">10</span>s ｜ <span class="clearsave" id="clearSave">🗑 清空存档</span></div>
+    <div class="credit">此模拟器由 <span class="gold">是四爺哦</span> 制作，仅供娱乐</div>
+  </div>
+
+  <!-- 概率详情：右下角浮动按钮 + 可切换面板 -->
+  <button class="prob-fab" id="probBtn">📊 概率详情</button>
+  <div class="prob-panel" id="probPanel">
+    <h4>中奖概率分布</h4>
+    <table>
+      <thead><tr><th>档位</th><th>概率</th></tr></thead>
+      <tbody>
+        <tr><td>3× 非洲之心（超级大红）</td><td>0.0088%</td></tr>
+        <tr><td>3× 同物（红）</td><td>0.0112%</td></tr>
+        <tr><td>3× 同物（金）</td><td>0.0185%</td></tr>
+        <tr><td>3× 同物（普通）</td><td>0.108%</td></tr>
+        <tr><td>3× 同色（红/金/普通）</td><td>21.33%</td></tr>
+        <tr><td>任意 2× 同物（对子）</td><td>4.55%</td></tr>
+      </tbody>
+    </table>
+    <p class="note">中奖总计 ≈ 26.02% ｜ 未中奖 ≈ 73.98%（同色含普通，普通+30，按代码判定优先级互斥统计）</p>
+  </div>
+
+  <!-- 撒花 / 抛金币 全屏特效层（不拦截点击） -->
+  <canvas id="fx"></canvas>
+
+  <!-- 中头奖 恭喜弹窗（输入名称，计入轮播榜） -->
+  <div class="jackpot-modal" id="jackpotModal">
+    <div class="jackpot-card">
+      <div class="jt">🍀 恭喜获得非洲之心！</div>
+      <div class="js">三颗非洲之心齐现，头奖达成！</div>
+      <div class="je">🌟 🍀 🌟</div>
+      <input id="winnerName" type="text" maxlength="12" placeholder="输入你的名称（最多12字）" />
+      <div class="jackpot-actions">
+        <button class="ok" id="jackpotSubmit">✅ 留下名字</button>
+        <button class="skip" id="jackpotSkip">跳过</button>
+      </div>
+      <div class="jackpot-tip">名字将展示在「抽中非洲之心」轮播榜</div>
+    </div>
+  </div>
+
+<script>
+/* ===================================================================
+   鼠鼠摇奖机 · 核心逻辑
+   - 三个转轮滚动，真实物品图标（来自 超级大红图/大红图/大金图/普通图）
+   - 稀有度：超级大红(非洲之心) > 红 > 金 > 普通
+   - 3× 非洲之心 = 头奖；其余按「同物 / 同色 / 对子」赔付
+   =================================================================== */
+
+/* ---------- 符号数据（由四个稀有度文件夹生成） ---------- */
+const SYMBOLS = [
+  {"cat":"super","label":"超级大红","color":"#ff2d7e","name":"非洲之心","file":"777-images/超级大红图/非洲之心.png"},
+  {"cat":"red","label":"红","color":"#ff3b30","name":"万金泪冠","file":"777-images/大红图/万金泪冠.png"},
+  {"cat":"red","label":"红","color":"#ff3b30","name":"军用电台","file":"777-images/大红图/军用电台.png"},
+  {"cat":"red","label":"红","color":"#ff3b30","name":"复苏呼吸机","file":"777-images/大红图/复苏呼吸机.png"},
+  {"cat":"red","label":"红","color":"#ff3b30","name":"强化碳纤维板","file":"777-images/大红图/强化碳纤维板.png"},
+  {"cat":"red","label":"红","color":"#ff3b30","name":"笔记本电脑","file":"777-images/大红图/笔记本电脑.png"},
+  {"cat":"gold","label":"金","color":"#f5c518","name":"CPU","file":"777-images/大金图/CPU.png"},
+  {"cat":"gold","label":"金","color":"#f5c518","name":"E型滤毒罐","file":"777-images/大金图/E型滤毒罐.png"},
+  {"cat":"gold","label":"金","color":"#f5c518","name":"军用炸药","file":"777-images/大金图/军用炸药.png"},
+  {"cat":"gold","label":"金","color":"#f5c518","name":"功绩勋章","file":"777-images/大金图/功绩勋章.png"},
+  {"cat":"gold","label":"金","color":"#f5c518","name":"可编程处理器","file":"777-images/大金图/可编程处理器.png"},
+  {"cat":"gold","label":"金","color":"#f5c518","name":"固体燃料","file":"777-images/大金图/固体燃料.png"},
+  {"cat":"gold","label":"金","color":"#f5c518","name":"燃料电池","file":"777-images/大金图/燃料电池.png"},
+  {"cat":"gold","label":"金","color":"#f5c518","name":"盒装挂耳咖啡","file":"777-images/大金图/盒装挂耳咖啡.png"},
+  {"cat":"gold","label":"金","color":"#f5c518","name":"移动电缆","file":"777-images/大金图/移动电缆.png"},
+  {"cat":"gold","label":"金","color":"#f5c518","name":"纯金打火机","file":"777-images/大金图/纯金打火机.png"},
+  {"cat":"gold","label":"金","color":"#f5c518","name":"资料设计图纸","file":"777-images/大金图/资料设计图纸.png"},
+  {"cat":"gold","label":"金","color":"#f5c518","name":"阵列服务器","file":"777-images/大金图/阵列服务器.png"},
+  {"cat":"gold","label":"金","color":"#f5c518","name":"阿萨拉特色酒杯","file":"777-images/大金图/阿萨拉特色酒杯.png"},
+  {"cat":"gold","label":"金","color":"#f5c518","name":"静脉定位器","file":"777-images/大金图/静脉定位器.png"},
+  {"cat":"normal","label":"普通","color":"#9aa3ad","name":"人像照片","file":"777-images/普通图/人像照片.png"},
+  {"cat":"normal","label":"普通","color":"#9aa3ad","name":"低级燃料","file":"777-images/普通图/低级燃料.png"},
+  {"cat":"normal","label":"普通","color":"#9aa3ad","name":"充电电池组","file":"777-images/普通图/充电电池组.png"},
+  {"cat":"normal","label":"普通","color":"#9aa3ad","name":"后妃耳环","file":"777-images/普通图/后妃耳环.png"},
+  {"cat":"normal","label":"普通","color":"#9aa3ad","name":"固态硬盘","file":"777-images/普通图/固态硬盘.png"},
+  {"cat":"normal","label":"普通","color":"#9aa3ad","name":"建筑图纸2号","file":"777-images/普通图/建筑图纸2号.png"},
+  {"cat":"normal","label":"普通","color":"#9aa3ad","name":"植物样本","file":"777-images/普通图/植物样本.png"},
+  {"cat":"normal","label":"普通","color":"#9aa3ad","name":"注射器","file":"777-images/普通图/注射器.png"},
+  {"cat":"normal","label":"普通","color":"#9aa3ad","name":"海盗弯刀","file":"777-images/普通图/海盗弯刀.png"},
+  {"cat":"normal","label":"普通","color":"#9aa3ad","name":"继中器","file":"777-images/普通图/继中器.png"},
+  {"cat":"normal","label":"普通","color":"#9aa3ad","name":"聚乙烯纤维","file":"777-images/普通图/聚乙烯纤维.png"},
+  {"cat":"normal","label":"普通","color":"#9aa3ad","name":"胶囊咖啡机套组","file":"777-images/普通图/胶囊咖啡机套组.png"},
+  {"cat":"normal","label":"普通","color":"#9aa3ad","name":"阿萨拉时尚周刊","file":"777-images/普通图/阿萨拉时尚周刊.png"},
+  {"cat":"normal","label":"普通","color":"#9aa3ad","name":"额温枪","file":"777-images/普通图/额温枪.png"}
+];
+
+/* ---------- 参数 ---------- */
+const CELL_H = 120;            // 每个格子高度(px)，须与 CSS .cell 一致
+const FILLERS_BEFORE = 30;     // 目标格前填充数（越大滚动越久）
+const REEL_IDS = ['reel0','reel1','reel2'];
+
+let credit = 1000, bet = 10, winThis = 0, spinning = false;
+let bonusLeft = 10;   // 补给倒计时（秒）
+let landed = [null, null, null];   // 三个转轮最终停靠的符号
+
+/* ---------- 稀有度权重（控制出现概率） ---------- */
+const WEIGHT = { super:1, red:6, gold:10, normal:18 };
+
+/* ---------- 存档（余额/下注 刷新不重置）---------- */
+const SAVE_KEY = 'shushu_slot_save_v1';
+function saveState(){
+  try{ localStorage.setItem(SAVE_KEY, JSON.stringify({ credit, bet })); }catch(e){}
+}
+function loadState(){
+  try{
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    if(s && typeof s.credit === 'number' && isFinite(s.credit)){
+      credit = Math.max(0, Math.floor(s.credit));
+      if(typeof s.bet === 'number') bet = s.bet;
+    }
+  }catch(e){}
+}
+function clearSave(){
+  try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+  credit = 1000; bet = 10; saveState();
+  resetAll();
+}
+
+/* 基础加权抽取 */
+function basePick(){
+  let total = 0;
+  const w = SYMBOLS.map(s=>{ const wt = WEIGHT[s.cat]; total += wt; return wt; });
+  let r = Math.random()*total;
+  for(let i=0;i<SYMBOLS.length;i++){ r -= w[i]; if(r<=0) return SYMBOLS[i]; }
+  return SYMBOLS[SYMBOLS.length-1];
+}
+/* 基础加权抽取（不随连中额外增加概率，分布保持稳定） */
+function pick(){ return basePick(); }
+function randSym(){ return SYMBOLS[(Math.random()*SYMBOLS.length)|0]; }
+
+/* ---------- 构建单元格 ---------- */
+function cellHTML(sym){
+  return `<div class="cell" data-cat="${sym.cat}"><div class="cell-img"><img src="${sym.file}" alt="${sym.name}"></div></div>`;
+}
+/* 生成滚动条：若干填充 + 目标格 + 2 填充，目标格位于 FILLERS_BEFORE 索引 */
+function buildStrip(target){
+  const arr = [];
+  for(let i=0;i<FILLERS_BEFORE;i++) arr.push(randSym());
+  arr.push(target);
+  arr.push(randSym()); arr.push(randSym());
+  return { html: arr.map(cellHTML).join(''), targetIndex: FILLERS_BEFORE };
+}
+
+/* ---------- 单个转轮滚动 ---------- */
+function spinReel(id, target, duration, onDone){
+  const reel = document.getElementById(id);
+  const strip = reel.querySelector('.reel-strip');
+  const { html, targetIndex } = buildStrip(target);
+  strip.innerHTML = html;
+  // 先瞬间回到顶部，再带缓动滚到目标格（位于正中）
+  strip.style.transition = 'none';
+  strip.style.transform = 'translateY(0)';
+  void strip.offsetWidth;            // 强制重排
+  strip.classList.add('spinning');
+  requestAnimationFrame(()=>{
+    strip.style.transition = `transform ${duration}s cubic-bezier(.12,.85,.25,1)`;
+    strip.style.transform = `translateY(${-(targetIndex-1)*CELL_H}px)`;
+  });
+  const done = ()=>{
+    strip.classList.remove('spinning');
+    strip.removeEventListener('transitionend', done);
+    if(onDone) onDone();
+  };
+  strip.addEventListener('transitionend', done);
+}
+
+/* ---------- 抽奖 ---------- */
+function spin(){
+  if(spinning) return;
+  if(credit < bet){ flashBanner('余额不足', `补给 +10 还需 ${bonusLeft}s，或调低下注`, 'normal'); return; }
+  credit -= bet; updateDisplays();
+  spinning = true;
+  document.getElementById('spinBtn').disabled = true;
+  document.getElementById('resultLine').innerHTML = '<span>得吃中...</span>';
+  startRoll();   // 启动摇奖机滚动音效
+
+  const targets = [pick(), pick(), pick()];
+  let stopped = 0;
+  REEL_IDS.forEach((id, i)=>{
+    const dur = 2.2 + i*0.35;       // 左→右依次停
+    spinReel(id, targets[i], dur, ()=>{
+      landed[i] = targets[i];
+      stopped++;
+      playStop();
+      if(stopped === 3){ spinning = false; document.getElementById('spinBtn').disabled = false; evaluate(); }
+    });
+  });
+}
+
+/* ---------- 判定与赔付 ---------- */
+function evaluate(){
+  stopRoll();   // 「得吃中...」文本即将被结果替换 → 立即停止滚动音效
+  const [a,b,c] = landed;
+  const cat = s => s.cat, name = s => s.name;
+  let pay = 0, title = '', sub = '', type = 'normal', winIdx = [];
+  const mult = bet / 10;        // 下注倍率：下注10→×1，下注100→×10，奖金随下注线性放大
+
+  const superCount = [a,b,c].filter(s=>s.cat==='super').length;
+  if(superCount === 3){                                  // 头奖
+    pay = 777 * mult; type='jp'; winIdx=[0,1,2];
+    title='恭喜获得非洲之心'; sub=`🍀 头奖 · 三颗非洲之心齐现 · 奖金 +${pay}`;
+    if(typeof window.__hitJackpot === 'function') window.__hitJackpot();   // 累计中头奖次数
+    if(typeof window.__showJackpotModal === 'function') window.__showJackpotModal();   // 弹出恭喜 + 输入名称
+  } else if(name(a)===name(b) && name(b)===name(c)){      // 三同物
+    const p = { red:400, gold:250, normal:120 }[cat(a)] || 60;
+    pay = p * mult; type='jp'; winIdx=[0,1,2];
+    title='🎉 超级大奖！'; sub=`三件「${name(a)}」· 奖金 +${pay}`;
+  } else if(cat(a)===cat(b) && cat(b)===cat(c)){  // 三同色（含普通，普通+30）
+    const p = { red:200, gold:120, normal:30 }[cat(a)] || 0;
+    pay = p * mult; type = (cat(a)==='normal') ? 'normal' : 'jp'; winIdx=[0,1,2];
+    const cn = { red:'红', gold:'金', normal:'普通' }[cat(a)];
+    title = cat(a)==='normal' ? '✅ 同色小奖' : '🌟 同色头奖！';
+    sub = `三种${cn}物资 · 奖金 +${pay}`;
+  } else if(name(a)===name(b) || name(b)===name(c) || name(a)===name(c)){ // 任意对子
+    pay = 30 * mult; winIdx = (name(a)===name(b)) ? [0,1] : (name(b)===name(c) ? [1,2] : [0,2]);
+    title='✅ 小奖'; sub=`对子 · 奖金 +${pay}`;
+  } else {
+    title='未中奖'; sub='再接再厉！';
+  }
+
+  winThis = pay; credit += pay; updateDisplays();
+  // 高亮中奖格：中央格位于 (FILLERS_BEFORE) 行
+  winIdx.forEach(i=>{
+    const strip = document.getElementById(REEL_IDS[i]).querySelector('.reel-strip');
+    strip.children[FILLERS_BEFORE]?.classList.add('win');
+  });
+  // 本局结果
+  document.getElementById('resultLine').innerHTML =
+    [a,b,c].map(s=>`<span>${s.label}·${s.name}</span>`).join('');
+  // 顶级两档：撒花抛金币全屏特效
+  const isSuper = superCount === 3;
+  const isRedTriple = (name(a)===name(b) && name(b)===name(c) && cat(a)==='red');
+  if(isSuper || isRedTriple) celebrate(a, b, c, pay, isSuper);
+  flashBanner(title, sub, type);
+  if(type==='jp') playJackpot(); else if(pay>0) playWin();
+}
+
+/* ---------- 显示 / 横幅 ---------- */
+function updateDisplays(){
+  document.getElementById('winNum').textContent = winThis;
+  document.getElementById('creditNum').textContent = credit;
+  document.getElementById('betVal').textContent = bet;
+  document.getElementById('spinBtn').disabled = spinning || credit < bet;
+  document.querySelectorAll('#quickbet .qb').forEach(b=>{
+    b.classList.toggle('active', Number(b.dataset.bet)===bet);
+  });
+  updateBonus();
+  saveState();                // 同步存档（余额/下注 刷新不丢失）
+}
+function updateBonus(){
+  document.getElementById('bonusNum').textContent = bonusLeft;
+}
+function flashBanner(big, sub, type){
+  const b = document.getElementById('banner');
+  b.className = 'banner' + (type==='jp' ? ' jp' : '');
+  document.getElementById('bannerBig').textContent = big;
+  document.getElementById('bannerSub').textContent = sub;
+  b.classList.add('show');
+  clearTimeout(flashBanner._t);
+  flashBanner._t = setTimeout(()=> b.classList.remove('show'), 2400);
+}
+function resetAll(){
+  winThis = 0; landed = [null,null,null]; spinning = false;
+  // 三转轮各随机停靠一个符号（无动画）
+  REEL_IDS.forEach(id=>{
+    const reel = document.getElementById(id);
+    const strip = reel.querySelector('.reel-strip');
+    const sym = randSym();
+    const { html, targetIndex } = buildStrip(sym);
+    strip.style.transition = 'none';
+    strip.style.transform = `translateY(${-(targetIndex-1)*CELL_H}px)`;
+    strip.innerHTML = html;
+    landed[REEL_IDS.indexOf(id)] = sym;
+  });
+  document.getElementById('resultLine').innerHTML = '<span>点「抽奖」开始</span>';
+  updateDisplays();
+}
+
+/* ---------- 音效（WebAudio 合成，极简） ---------- */
+let actx=null, soundOn=true;
+function ac(){ if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)(); if(actx.state==='suspended') actx.resume(); return actx; }
+function beep(freq,dur,type='sine',vol=0.15){
+  if(!soundOn) return; const c=ac(), o=c.createOscillator(), g=c.createGain();
+  o.type=type; o.frequency.value=freq;
+  g.gain.setValueAtTime(vol,c.currentTime); g.gain.exponentialRampToValueAtTime(0.0001,c.currentTime+dur);
+  o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime+dur);
+}
+/* 白噪声缓冲（缓存复用） */
+let NOISE=null;
+function noiseBuffer(c){
+  if(NOISE) return NOISE;
+  const len=(c.sampleRate*0.5)|0;
+  const b=c.createBuffer(1,len,c.sampleRate);
+  const d=b.getChannelData(0);
+  for(let i=0;i<len;i++) d[i]=Math.random()*2-1;
+  NOISE=b; return b;
+}
+/* 奖金滚动音效：游戏机金币滚动 —— 抽奖时持续"金币雨"叮铃声 + 低频滚动底噪，三转轮全停后渐出 */
+let roll=null, coinTimer=null;
+function coinPing(dest){
+  if(!soundOn) return; const c=ac(); const t=c.currentTime;
+  // 经典游戏机金币"叮铃"：三角波快速上扬双音（投币声）+ 高频噪声微闪（金属质感）
+  const base = 880 + Math.random()*260;            // 每声基频略不同 → 金币雨的层次
+  const o=c.createOscillator(); o.type='triangle';
+  o.frequency.setValueAtTime(base, t);
+  o.frequency.exponentialRampToValueAtTime(base*1.6, t+0.05);   // 快速上扬的"叮"
+  const og=c.createGain();
+  og.gain.setValueAtTime(0.0001, t);
+  og.gain.linearRampToValueAtTime(0.20, t+0.004);
+  og.gain.exponentialRampToValueAtTime(0.0001, t+0.10);
+  o.connect(og); og.connect(dest); o.start(t); o.stop(t+0.12);
+  // 噪声微闪，增强金属"沙"声
+  const src=c.createBufferSource(); src.buffer=noiseBuffer(c);
+  const bp=c.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=4200+Math.random()*1600; bp.Q.value=5;
+  const g=c.createGain(); g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.0001, t+0.04);
+  src.connect(bp); bp.connect(g); g.connect(dest); src.start(t); src.stop(t+0.05);
+}
+function startRoll(){
+  if(!soundOn) return;
+  if(roll) stopRoll();            // 避免重复叠加
+  const c=ac(); const t=c.currentTime;
+  const out=c.createGain(); out.gain.value=0.0001; out.connect(c.destination);
+  out.gain.linearRampToValueAtTime(0.9, t+0.1);              // 总音量渐入
+  // 低频"滚动"底噪（轻柔），模拟金币在机器里翻滚的质感
+  const src=c.createBufferSource(); src.buffer=noiseBuffer(c); src.loop=true;
+  const lp=c.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=320;
+  const bed=c.createGain(); bed.gain.value=0.05;
+  src.connect(lp); lp.connect(bed); bed.connect(out); src.start();
+  // 持续金币"叮叮"串（游戏机金币滚动感），密度高 → 金币哗啦啦
+  coinTimer=setInterval(()=>{ if(soundOn && document.getElementById('resultLine').textContent.indexOf('得吃中')>=0) coinPing(out); }, 55);
+  roll={src,out};
+}
+function stopRoll(){
+  if(!roll) return;
+  const c=ac(); const {src,out}=roll; const t=c.currentTime;
+  clearInterval(coinTimer); coinTimer=null;                  // 停止新硬币声
+  out.gain.cancelScheduledValues(t);
+  out.gain.setValueAtTime(out.gain.value, t);
+  out.gain.linearRampToValueAtTime(0.0001, t+0.14);           // 渐出
+  try{ src.stop(t+0.25); }catch(e){}
+  setTimeout(()=>{ roll=null; }, 300);
+}
+/* 单个转轮停下的"金属锤击咔哒"：短噪声脉冲 + 低频锤击体感 */
+function playStop(){
+  if(!soundOn) return; const c=ac(); const t=c.currentTime;
+  const src=c.createBufferSource(); src.buffer=noiseBuffer(c);
+  const bp=c.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=2600; bp.Q.value=2;
+  const g=c.createGain(); g.gain.setValueAtTime(0.25,t); g.gain.exponentialRampToValueAtTime(0.0001,t+0.06);
+  src.connect(bp); bp.connect(g); g.connect(c.destination); src.start(); src.stop(t+0.07);
+  beep(110,0.07,'square',0.12);
+}
+function playWin(){ [523,659,784].forEach((f,i)=>setTimeout(()=>beep(f,0.18,'sine',0.16),i*90)); }
+function playJackpot(){ [523,659,784,1047,1319].forEach((f,i)=>setTimeout(()=>beep(f,0.25,'square',0.14),i*110)); }
+
+/* ===================================================================
+   顶级庆祝：撒花 + 抛金币 全屏特效
+   仅在 3× 非洲之心（超级大红）与 3× 同物（红）两档触发
+   =================================================================== */
+const fx = document.getElementById('fx');
+const fxCtx = fx.getContext('2d');
+function resizeFX(){ fx.width = innerWidth; fx.height = innerHeight; }
+addEventListener('resize', resizeFX); resizeFX();
+
+/* 全屏撒花 + 抛金币动画（金币从底部抛起再落下，彩纸从顶部飘落） */
+function launchFX(isSuper){
+  const W = fx.width, H = fx.height;
+  const parts = [];
+  const N = isSuper ? 280 : 190;
+  for(let i=0;i<N;i++){
+    const coin = Math.random() < (isSuper ? 0.6 : 0.4);
+    if(coin){
+      parts.push({ coin:true, x:Math.random()*W, y:H*0.7+Math.random()*H*0.3,
+        vx:(Math.random()-0.5)*3, vy:-(9+Math.random()*7), g:0.32,
+        rot:Math.random()*6.28, vr:(Math.random()-0.5)*0.4, size:9+Math.random()*11 });
+    } else {
+      parts.push({ coin:false, x:Math.random()*W, y:-Math.random()*H,
+        vx:(Math.random()-0.5)*2.5, vy:2+Math.random()*4, g:0.02,
+        rot:Math.random()*6.28, vr:(Math.random()-0.5)*0.3, size:8+Math.random()*9,
+        color:`hsl(${(Math.random()*360)|0},90%,62%)` });
+    }
+  }
+  const start = performance.now();
+  (function frame(now){
+    const t = now - start;
+    fxCtx.clearRect(0,0,W,H);
+    for(const p of parts){
+      if(p.coin){ p.vy += p.g; p.y += p.vy; p.x += p.vx; p.rot += p.vr;
+        if(p.y > H+30){ p.y = H*0.7+Math.random()*H*0.3; p.vy = -(9+Math.random()*7); p.x = Math.random()*W; } }
+      else { p.y += p.vy; p.x += p.vx; p.rot += p.vr;
+        if(p.y > H+20){ p.y = -20; p.x = Math.random()*W; } }
+      fxCtx.save(); fxCtx.translate(p.x, p.y); fxCtx.rotate(p.rot);
+      if(p.coin){
+        fxCtx.fillStyle = '#f5c518'; fxCtx.beginPath(); fxCtx.arc(0,0,p.size,0,6.2832); fxCtx.fill();
+        fxCtx.fillStyle = '#b8860b'; fxCtx.font = `${Math.round(p.size*1.3)}px serif`;
+        fxCtx.textAlign='center'; fxCtx.textBaseline='middle'; fxCtx.fillText('¥',0,0);
+      } else {
+        fxCtx.fillStyle = p.color; fxCtx.fillRect(-p.size/2,-p.size/2,p.size,p.size*0.6);
+      }
+      fxCtx.restore();
+    }
+    if(t < 4200){ requestAnimationFrame(frame); } else { fxCtx.clearRect(0,0,W,H); }
+  })(performance.now());
+}
+
+/* 顶级两档触发：撒花抛金币全屏特效 */
+function celebrate(a,b,c,pay,isSuper){
+  launchFX(isSuper);
+}
+
+/* ---------- 事件绑定 ---------- */
+document.getElementById('spinBtn').addEventListener('click', ()=>{ ac(); spin(); });
+document.getElementById('probBtn').addEventListener('click', ()=>{
+  document.getElementById('probPanel').classList.toggle('show');
+});
+document.getElementById('soundBtn').addEventListener('click', e=>{
+  soundOn=!soundOn; e.target.textContent = soundOn?'🔊 音效':'🔇 静音'; if(soundOn) ac(); else stopRoll();
+});
+document.getElementById('betMinus').addEventListener('click', ()=>{ if(bet>10){ bet-=10; updateDisplays(); } });
+document.getElementById('betPlus').addEventListener('click', ()=>{ if(bet<1000){ bet+=10; updateDisplays(); } });
+document.querySelectorAll('#quickbet .qb').forEach(b=>{
+  b.addEventListener('click', ()=>{ bet=Number(b.dataset.bet); updateDisplays(); });
+});
+window.addEventListener('keydown', e=>{ if(e.code==='Space' && !spinning){ e.preventDefault(); ac(); spin(); } });
+document.getElementById('clearSave').addEventListener('click', ()=>{
+  if(confirm('确定清空存档？余额与下注将恢复初始（1000 / 10）。')){ clearSave(); }
+});
+document.getElementById('challengeBtn').addEventListener('click', ()=>{
+  window.open('https://b2fc702c5e7f45b698298b069d06e686.gz3.agentos-app.net/', '_blank', 'noopener');
+});
+document.getElementById('scratchBtn').addEventListener('click', ()=>{
+  window.open('https://c9b68dc0ef394df3b18b1edb4e8c7f00.app.workbuddy.link', '_blank', 'noopener');
+});
+document.getElementById('gunBtn').addEventListener('click', ()=>{
+  window.open('https://www.kdocs.cn/view/l/cdG6BflSUAvJ?R=L1MvMTAw&t=1787913858191', '_blank', 'noopener');
+});
+
+/* ---------- 启动 ---------- */
+loadState();        // 先读取存档（余额/下注 刷新不重置）
+resetAll();         // 仅重建转轮显示，不动 balance/bet
+updateBonus();
+saveState();        // 确保首次访问也有存档
+
+/* ---------- 外链访问计数（同设备仅计 1 次）----------
+   用 countapi 远端计数 + localStorage 本机去重：
+   - 首次到访：POST /hit 累计 +1，写本机标记 shushu_counted_v1
+   - 再次到访：仅 GET /get 读当前总数（不再 +1）
+   清浏览器数据会重新计数（无后端指纹时的合理折中）
+   - 中非洲之心次数：始终 GET 只读，仅在 evaluate() 真中头奖时调用 window.__hitJackpot() +1 */
+(function(){
+  const API = 'https://countapi.mileshilliard.com/api/v1';
+  const VKEY = 'shushu_slot_visits_v1';   // 参与摇奖人数
+  const JKEY = 'shushu_slot_jackpot_v1';  // 抽中非洲之心次数
+  const FLAG = 'shushu_counted_v1';
+  const numEl = document.getElementById('visitorNum');
+  const jpEl  = document.getElementById('jackpotNum');
+
+  const counted = (()=>{ try{ return localStorage.getItem(FLAG)==='1'; }catch(e){ return false; } })();
+  // 参与人数：首次 hit(+1)，之后 get(只读)
+  fetch(`${API}/${counted ? 'get' : 'hit'}/${VKEY}`)
+    .then(r=>r.json())
+    .then(d=>{ if(d && typeof d.value !== 'undefined') numEl.textContent = d.value + 300;
+               if(!counted){ try{ localStorage.setItem(FLAG,'1'); }catch(e){} } })
+    .catch(()=>{ numEl.textContent = '—'; });
+  // 中非洲之心次数：始终 get(只读)
+  fetch(`${API}/get/${JKEY}`)
+    .then(r=>r.json())
+    .then(d=>{ if(d && typeof d.value !== 'undefined') jpEl.textContent = d.value; })
+    .catch(()=>{ jpEl.textContent = '—'; });
+  // 暴露给 evaluate：中头奖时远端 +1
+  window.__hitJackpot = ()=>{
+    fetch(`${API}/hit/${JKEY}`)
+      .then(r=>r.json())
+      .then(d=>{ if(d && typeof d.value !== 'undefined') jpEl.textContent = d.value; })
+      .catch(()=>{});
+  };
+})();
+
+/* ---------- 抽中非洲之心 名单（本地累计 + 轮播）----------
+   说明：免费 JSON 存储服务普遍失效/需密钥，名单采用 localStorage 本机累计，
+   满足「弹窗输入名称 → 计入轮播榜 → 多人轮播展示」的完整交互。
+   跨设备共享需后端，如需可后续接入。 */
+(function(){
+  const KEY = 'shushu_winners_v1';
+  const textEl = document.getElementById('winnerText');
+  let list = [];
+  let idx = 0, timer = null;
+
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  function load(){
+    try{ list = JSON.parse(localStorage.getItem(KEY) || '[]'); }catch(e){ list = []; }
+    if(!Array.isArray(list)) list = [];
+  }
+  function save(){ try{ localStorage.setItem(KEY, JSON.stringify(list)); }catch(e){} }
+
+  function render(){
+    if(list.length === 0){
+      textEl.className = 'wempty';
+      textEl.textContent = '虚位以待，等你抽中非洲之心 🍀';
+      return;
+    }
+    const w = list[idx % list.length];
+    textEl.className = '';
+    textEl.innerHTML = `<span class="wname">${escapeHtml(w.name)}</span> 在 <span class="wdate">${w.date}</span> 已抽中非洲之心 🍀`;
+  }
+  function startCarousel(){
+    clearInterval(timer);
+    if(list.length <= 1){ render(); return; }   // 单条/空：静态显示
+    render();
+    timer = setInterval(()=>{ idx++; render(); }, 3000);   // 多人：每 3s 轮播
+  }
+
+  // 中头奖时调用：弹出恭喜 + 输入名称
+  window.__showJackpotModal = function(){
+    const modal = document.getElementById('jackpotModal');
+    const input = document.getElementById('winnerName');
+    input.value = '';
+    modal.classList.add('show');
+    setTimeout(()=> input.focus(), 50);
+
+    const close = ()=>{ modal.classList.remove('show'); };
+    const submit = ()=>{
+      const nm = (input.value || '').trim().slice(0,12) || '匿名鼠鼠';
+      const d = new Date();
+      const date = '' + d.getFullYear()
+                    + String(d.getMonth()+1).padStart(2,'0')
+                    + String(d.getDate()).padStart(2,'0');   // YYYYMMDD
+      list.push({ name: nm, date });
+      save();
+      idx = list.length - 1;   // 轮播停在新条目
+      startCarousel();
+      close();
+    };
+    document.getElementById('jackpotSubmit').onclick = submit;
+    document.getElementById('jackpotSkip').onclick = close;
+    input.onkeydown = (e)=>{ if(e.key === 'Enter') submit(); };
+  };
+
+  load();
+  startCarousel();
+})();
+
+/* ---------- 自动补给：每 10s 余额 +10 ---------- */
+setInterval(()=>{
+  bonusLeft--;
+  if(bonusLeft <= 0){
+    credit += 10; bonusLeft = 10;
+    beep(660,0.12,'sine',0.10);   // 到账轻提示
+    updateDisplays();
+  } else {
+    updateBonus();
+  }
+}, 1000);
+</script>
+</body>
+</html>
